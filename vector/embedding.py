@@ -14,6 +14,7 @@ from litellm import aembedding
 
 from llm.enums import UsageEndpoint
 from llm.errors import ensure_generative, wrap_llm_errors
+from llm.keys import aprovider_key
 from llm.models import LLMModel
 from llm.usage import aenforce_budget, atrack_usage
 
@@ -44,6 +45,7 @@ async def aembed_texts(
     ensure_generative(embedder)
     organization = await _organization_of(embedder)
     await aenforce_budget(organization, user, embedder)
+    api_key = await aprovider_key(embedder.provider)
 
     async with atrack_usage(
         organization=organization,
@@ -57,7 +59,7 @@ async def aembed_texts(
                 embedder.llm_string,
                 list(texts),
                 api_base=embedder.provider.api_base,
-                api_key=embedder.provider.api_key,
+                api_key=api_key,
                 timeout=EMBEDDING_TIMEOUT_SECONDS,
             )
         track.set(response, call_type="embedding")

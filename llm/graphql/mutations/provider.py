@@ -5,6 +5,7 @@ from kante.types import Info
 
 from llm import inputs, logic, models, types
 from llm.decision import DECISION_BACKENDS
+from llm.keys import validate_setting
 from llm.redaction import REDACTED
 
 #: Providers whose endpoint is fixed and need not be supplied by the caller.
@@ -65,12 +66,14 @@ def _resolve_api_base(kind: str, api_base: str | None) -> str | None:
 async def create_provider(info: Info, input: inputs.ProviderInput) -> types.Provider:
     """Create a new provider of LLMs, then list the models it offers."""
     kind = input.kind.value
+    validate_setting(input.api_key_setting)
     provider, _ = await models.Provider.objects.for_write().aupdate_or_create(
         organization=info.context.request.organization,
         name=input.name or kind,
         defaults=dict(
             kind=kind,
             api_key=input.api_key,
+            api_key_setting=input.api_key_setting or None,
             api_base=_resolve_api_base(kind, input.api_base),
             additional_config=input.additional_config,
             creator=info.context.request.user,
@@ -106,6 +109,10 @@ class UpdateProviderInput:
     name: str | None = None
     description: str | None = None
     api_key: str | None = None
+    api_key_setting: str | None = strawberry.field(
+        default=None,
+        description="Use each user's own key from this Lok setting instead of apiKey; an empty string stops.",
+    )
     api_base: str | None = None
     additional_config: strawberry.scalars.JSON | None = None
     """Values reading back as the redaction mask are treated as unchanged."""
@@ -120,6 +127,7 @@ async def update_provider(info: Info, input: UpdateProviderInput) -> types.Provi
     provider = await models.Provider.objects.for_organization(
         info.context.request.organization
     ).aget(id=input.id)
+    validate_setting(input.api_key_setting)
 
     changed = {
         field: value
@@ -131,6 +139,9 @@ async def update_provider(info: Info, input: UpdateProviderInput) -> types.Provi
         )
         if value is not None
     }
+
+    if input.api_key_setting is not None:
+        changed["api_key_setting"] = input.api_key_setting or None
 
     if input.additional_config is not None:
         changed["additional_config"] = _merge_config(

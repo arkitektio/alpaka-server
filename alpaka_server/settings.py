@@ -224,6 +224,7 @@ INSTANCE = (
         "PRIVATE_KEY": conf.instance.private_key,
         "TRUST_JWKS_URI": conf.instance.trust.jwks_uri,
         "TRUST_JWKS": conf.instance.trust.jwks,
+        "SETTINGS_URI": conf.instance.settings_uri,
     }
     if conf.instance
     else None

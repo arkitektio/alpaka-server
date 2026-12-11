@@ -18,6 +18,7 @@ from llm import manager, models
 from llm.enums import DefaultKind, UsageEndpoint
 from llm.errors import ensure_generative, wrap_llm_errors
 from llm.inputs import ChatInput, ChatMessageInput, ToolInput
+from llm.keys import provider_key
 from llm.types import (
     ChatMessage,
     ChatResponse,
@@ -217,6 +218,7 @@ def chat(info: Info, input: ChatInput) -> ChatResponse:
     request = info.context.request
     # Outside wrap_llm_errors on purpose: a spent budget is not an LLM failure.
     enforce_budget(request.organization, request.user, chat_model)
+    api_key = provider_key(chat_model.provider)
 
     # Streaming is not expressible on a mutation; the REST endpoint serves it.
     with track_usage(
@@ -232,7 +234,7 @@ def chat(info: Info, input: ChatInput) -> ChatResponse:
                 messages=serialize_messages(input.messages),
                 tools=serialize_tools(input.tools),
                 api_base=chat_model.provider.api_base,
-                api_key=chat_model.provider.api_key,
+                api_key=api_key,
                 stream=False,
                 timeout=COMPLETION_TIMEOUT_SECONDS,
                 **generation_kwargs(input),

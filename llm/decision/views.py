@@ -16,6 +16,7 @@ import logging
 import time
 from typing import Any
 
+from arkitekt_service.user_settings import SettingsUnavailable
 from asgiref.sync import sync_to_async
 from authentikate.models import Organization, User
 from django.db.models import QuerySet
@@ -25,6 +26,7 @@ from django.views.decorators.csrf import csrf_exempt
 from llm import views as llm_views
 from llm.decision.backends import DecisionError, backend_for
 from llm.enums import DefaultKind, FeatureType, UsageEndpoint
+from llm.keys import ProviderKeyError
 from llm.manager import NoDefaultModel, get_default_llm_model_for_user
 from llm.models import LLMModel
 from llm.usage import BudgetExceeded, aenforce_budget, arecord_usage
@@ -178,6 +180,10 @@ async def systemone_view(request: HttpRequest) -> JsonResponse:
         # Only state and questions are forwarded: the model is the resolved
         # upstream id, never the alias the caller used.
         response = await backend.decide(model, payload["state"], payload["questions"])
+    except ProviderKeyError as e:
+        return error_response(str(e), "PROVIDER_KEY_MISSING", 400)
+    except SettingsUnavailable as e:
+        return error_response(str(e), "SETTINGS_UNAVAILABLE", 502)
     except DecisionError as e:
         await arecord_usage(**accounting, started_at=started, error=e)
         body = (

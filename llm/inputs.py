@@ -14,6 +14,10 @@ class ProviderInput:
     name: str | None = None
     kind: enums.ProviderKind
     api_key: str | None = None
+    api_key_setting: str | None = strawberry.field(
+        default=None,
+        description="Use each user's own key from this Lok setting (e.g. openai_api_key) instead of apiKey.",
+    )
     api_base: str | None = None
     additional_config: scalars.JSON | None = None
 

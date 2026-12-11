@@ -21,6 +21,7 @@ from typing import (
 )
 
 import litellm
+from arkitekt_service.user_settings import SettingsUnavailable
 from asgiref.sync import sync_to_async
 from authentikate.errors import FullMembershipRequired
 from authentikate.expand import (
@@ -31,6 +32,7 @@ from authentikate.expand import (
 from authentikate.models import Organization, User
 from authentikate.scoped import require_full_member
 from authentikate.utils import authenticate_header_or_none
+from authentikate.vars import token_var
 from django.http import HttpRequest, JsonResponse, StreamingHttpResponse
 from django.views.decorators.csrf import csrf_exempt
 from litellm.constants import OPENAI_CHAT_COMPLETION_PARAMS, OPENAI_EMBEDDING_PARAMS
@@ -38,6 +40,7 @@ from litellm.types.utils import all_litellm_params
 
 from llm import models as llm_models
 from llm.enums import DefaultKind, UsageEndpoint
+from llm.keys import ProviderKeyError, aprovider_key, forget_refused
 from llm.manager import NoDefaultModel, get_default_llm_model_for_user
 from llm.usage import (
     BudgetExceeded,
@@ -90,6 +93,8 @@ async def authenticate_request(
         raise AuthenticationError(
             "A guest of the organization cannot call its models"
         ) from e
+    # For a provider using the user's own key (llm.keys); the request's task ends with it.
+    token_var.set(token)
 
     try:
         user = await aexpand_user_from_token(token)
@@ -136,7 +141,17 @@ def litellm_error_response(
         return create_openai_error_response(
             f"{e}", error_type="insufficient_quota", code="budget_exceeded", status=429
         )
+    if isinstance(e, ProviderKeyError):
+        return create_openai_error_response(
+            f"{e}", code="provider_key_missing", status=400
+        )
+    if isinstance(e, SettingsUnavailable):
+        return create_openai_error_response(
+            f"Could not read your provider key: {e}", error_type="api_error", status=502
+        )
     if isinstance(e, litellm.exceptions.AuthenticationError):
+        if model is not None:
+            forget_refused(model.provider)
         return create_openai_error_response(
             f"Provider authentication failed{ctx}: {e}",
             error_type="authentication_error",
@@ -524,9 +539,15 @@ async def openai_chat_completions_view(
 
     stream = bool(payload.get("stream", False))
 
+    try:
+        api_key = await aprovider_key(model.provider)
+    except (ProviderKeyError, SettingsUnavailable) as e:
+        return litellm_error_response(e, model=model)
+
     litellm_kwargs = _build_litellm_kwargs(
         payload,
         model,
+        api_key,
         handled={"model", "messages", "stream"},
         messages=payload["messages"],
         stream=stream,
@@ -619,6 +640,7 @@ RESERVED_EMBEDDING_KEYS = RESERVED_LITELLM_KEYS - set(OPENAI_EMBEDDING_PARAMS)
 def _build_litellm_kwargs(
     payload: dict,
     model: llm_models.LLMModel,
+    api_key: str | None,
     *,
     handled: set,
     reserved: set | None = None,
@@ -636,7 +658,7 @@ def _build_litellm_kwargs(
     kwargs = {
         "model": model.llm_string,
         "api_base": model.provider.api_base,
-        "api_key": model.provider.api_key,
+        "api_key": api_key,
         **explicit,
     }
     for key, value in payload.items():
@@ -848,9 +870,15 @@ async def openai_completions_view(
 
     stream = bool(payload.get("stream", False))
 
+    try:
+        api_key = await aprovider_key(model.provider)
+    except (ProviderKeyError, SettingsUnavailable) as e:
+        return litellm_error_response(e, model=model)
+
     litellm_kwargs = _build_litellm_kwargs(
         payload,
         model,
+        api_key,
         handled={"model", "prompt", "stream"},
         prompt=payload["prompt"],
         stream=stream,
@@ -1012,9 +1040,15 @@ async def openai_embeddings_view(request: HttpRequest) -> JsonResponse:
             status=503,
         )
 
+    try:
+        api_key = await aprovider_key(model.provider)
+    except (ProviderKeyError, SettingsUnavailable) as e:
+        return litellm_error_response(e, model=model)
+
     litellm_kwargs = _build_litellm_kwargs(
         payload,
         model,
+        api_key,
         handled={"model", "input"},
         reserved=RESERVED_EMBEDDING_KEYS,
         input=payload["input"],

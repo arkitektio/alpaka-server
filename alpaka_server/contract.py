@@ -24,6 +24,7 @@ from arkitekt_service.contract import (
     Structure,
     blocks,
 )
+from arkitekt_service.contract.description import Setting
 
 from alpaka_server.configuration import Settings
 
@@ -148,6 +149,40 @@ CHROMA_COLLECTION_DESCRIPTORS = [
 PROVIDER_DESCRIPTORS = [_PROVIDER_KIND]
 
 
+#: Provider kinds a user may bring their own API key for (set in Lok, resolved per request).
+#: Keyless kinds (ollama, ollaya) and kinds needing more than a key (aws, vertex_ai) are absent.
+KEYED_PROVIDER_KINDS = (
+    "openai",
+    "anthropic",
+    "google",
+    "cohere",
+    "mistral",
+    "huggingface",
+    "azure",
+    "replicate",
+    "together_ai",
+    "anyscale",
+    "fireworks_ai",
+    "deepinfra",
+    "perplexity",
+    "groq",
+    "openrouter",
+    "typesafe",
+)
+
+#: One optional secret slot per keyed kind: what a provider's ``api_key_setting`` may name.
+API_KEY_SETTINGS = {
+    f"{kind}_api_key": Setting(
+        key=f"{kind}_api_key",
+        kind=kind,
+        description=f"Your {kind} API key, used for this organization's {kind} providers that ask for it.",
+        secret=True,
+        optional=True,
+    )
+    for kind in KEYED_PROVIDER_KINDS
+}
+
+
 def _keys(descriptors: list[Descriptor]) -> list[str]:
     return [descriptor.key for descriptor in descriptors]
 
@@ -246,6 +281,7 @@ contract = Contract(
             storage=["media"],
             instance_key=True,
             peers=["rekuest", "ollama"],
+            settings=list(API_KEY_SETTINGS.values()),
         ),
         offers=Offers(
             endpoints={

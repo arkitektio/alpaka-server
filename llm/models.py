@@ -101,6 +101,12 @@ class Provider(Described):
     name = models.CharField(max_length=100)
     description = models.TextField(blank=True)
     api_key = models.TextField(blank=True, null=True)
+    api_key_setting = models.CharField(
+        max_length=100,
+        blank=True,
+        null=True,
+        help_text="The Lok setting (e.g. openai_api_key) holding each user's own key; used instead of api_key.",
+    )
     api_base = models.URLField(blank=True, null=True)
     additional_config = models.JSONField(blank=True, null=True)
     creator = models.ForeignKey(

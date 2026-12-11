@@ -99,6 +99,7 @@ def test_a_typesafe_shorthand_partner_reaches_the_hosted_api_by_default() -> Non
     backend itself must fall back to TypeSafe's endpoint."""
     from alpaka_server.configuration import Settings
     from llm.decision import backend_for
+    from llm.keys import provider_key
 
     (partner,) = Settings._accept_providers_shorthand(
         {"providers": [{"typesafe": "ts-key"}]}
@@ -113,4 +114,7 @@ def test_a_typesafe_shorthand_partner_reaches_the_hosted_api_by_default() -> Non
     provider = llm_models.Provider.objects.for_organization(org).get(kind="typesafe")
     assert provider.api_base is None
     assert backend_for(provider).base_url(provider) == "https://api.typesafe.ai"
-    assert backend_for(provider).headers(provider)["Authorization"] == "Bearer ts-key"
+    assert (
+        backend_for(provider).headers(provider_key(provider))["Authorization"]
+        == "Bearer ts-key"
+    )

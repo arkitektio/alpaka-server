@@ -11,6 +11,9 @@ from collections.abc import Iterator
 from typing import TYPE_CHECKING
 
 import litellm
+from arkitekt_service.user_settings import SettingsUnavailable
+
+from llm.keys import ProviderKeyError, forget_refused
 
 if TYPE_CHECKING:
     from llm.models import LLMModel
@@ -56,7 +59,10 @@ def wrap_llm_errors(model: "LLMModel") -> Iterator[None]:
     )
     try:
         yield
+    except (ProviderKeyError, SettingsUnavailable):
+        raise  # already says what to do
     except litellm.exceptions.AuthenticationError as e:
+        forget_refused(provider)
         raise Exception(f"Provider authentication failed for {ctx}: {e}") from e
     except litellm.exceptions.RateLimitError as e:
         raise Exception(f"Rate limit exceeded for {ctx}: {e}") from e

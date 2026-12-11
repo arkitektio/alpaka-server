@@ -19,6 +19,7 @@ from typing import Protocol
 import aiohttp
 
 from llm.enums import ProviderKind
+from llm.keys import aprovider_key, forget_refused
 from llm.models import LLMModel, Provider
 from llm.usage import UsageFacts
 
@@ -125,11 +126,11 @@ class SystemOneBackend:
         """
         return (provider.api_base or self.default_api_base).rstrip("/")
 
-    def headers(self, provider: Provider) -> dict[str, str]:
-        """Bearer auth when a key is configured; a keyless local daemon gets none."""
+    def headers(self, api_key: str | None) -> dict[str, str]:
+        """Bearer auth when there is a key; a keyless local daemon gets none."""
         headers = {"Content-Type": "application/json"}
-        if provider.api_key:
-            headers["Authorization"] = f"Bearer {provider.api_key}"
+        if api_key:
+            headers["Authorization"] = f"Bearer {api_key}"
         return headers
 
     async def _request(
@@ -143,11 +144,12 @@ class SystemOneBackend:
     ) -> dict:
         """One JSON request, retried on the transient statuses."""
         url = f"{self.base_url(provider)}{path}"
+        headers = self.headers(await aprovider_key(provider))
         client_timeout = aiohttp.ClientTimeout(total=timeout)
         for attempt in range(MAX_ATTEMPTS):
             try:
                 async with aiohttp.ClientSession(
-                    headers=self.headers(provider), timeout=client_timeout
+                    headers=headers, timeout=client_timeout
                 ) as session:
                     async with session.request(method, url, json=body) as res:
                         text = await res.text()
@@ -164,6 +166,8 @@ class SystemOneBackend:
                             )
                             await asyncio.sleep(delay)
                             continue
+                        if res.status == 401:
+                            forget_refused(provider)
                         raise self._error(res.status, text)
             except aiohttp.ClientError as e:
                 raise DecisionError(
@@ -244,10 +248,11 @@ class OllayaBackend(SystemOneBackend):
         streams NDJSON progress ending in ``{"status": "success"}``.
         """
         url = f"{self.base_url(provider)}/api/pull"
+        headers = self.headers(await aprovider_key(provider))
         timeout = aiohttp.ClientTimeout(total=PULL_TIMEOUT_SECONDS)
         try:
             async with aiohttp.ClientSession(
-                headers=self.headers(provider), timeout=timeout
+                headers=headers, timeout=timeout
             ) as session:
                 async with session.post(url, json={"model": name}) as res:
                     if res.status != 200:

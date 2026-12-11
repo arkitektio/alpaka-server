@@ -180,6 +180,9 @@ class Provider:
     id: strawberry.ID
     name: str
     api_base: str | None
+    api_key_setting: str | None = strawberry_django.field(
+        description="The Lok setting each user's own key is read from, if the provider uses it instead of a stored key."
+    )
     models: list[LLMModel]
     kind: enums.ProviderKind = strawberry_django.field(
         description="The kind of the provider",
@@ -203,11 +206,12 @@ class Provider:
         )
 
     @strawberry_django.field(
-        description="Whether an API key is configured for this provider. The key itself is never exposed."
+        only=["api_key", "api_key_setting"],
+        description="Whether an API key (stored, or each user's own) is configured for this provider. The key itself is never exposed.",
     )
     def has_api_key(self) -> bool:
         """Report whether a credential is set, without disclosing it."""
-        return bool(self.api_key)
+        return bool(self.api_key or self.api_key_setting)
 
     @strawberry_django.field(
         description="Provider configuration, with credential-bearing keys redacted."

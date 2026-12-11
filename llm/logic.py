@@ -10,6 +10,7 @@ from litellm.utils import ProviderConfigManager
 
 from .decision import backend_for, is_decision_kind
 from .enums import FeatureType, ProviderKind
+from .keys import NoRequestingUser, aprovider_key, forget_refused
 from .models import LITELLM_PREFIX_BY_KIND, LLMModel, Provider, ProviderPartner
 
 logger = logging.getLogger(__name__)
@@ -114,10 +115,23 @@ def detect_modalities(
 
 
 async def arefresh_provider_models(provider: Provider) -> list[LLMModel]:
-    """Refresh the models for a given provider."""
+    """Refresh the models for a given provider.
+
+    A provider using each user's own key is skipped (logged) when no user is asking.
+    """
     new_models = []
 
     provider_kind = provider.kind
+
+    try:
+        api_key = (
+            None
+            if provider_kind == ProviderKind.OLLAMA.value
+            else await aprovider_key(provider)
+        )
+    except NoRequestingUser as e:
+        logger.warning("Not refreshing the models of %s: %s", provider.name, e)
+        return []
 
     if is_decision_kind(provider_kind):
         return await arefresh_decision_models(provider)
@@ -156,13 +170,15 @@ async def arefresh_provider_models(provider: Provider) -> list[LLMModel]:
         )
         url = f"{base}/models/user"
         headers = {
-            "Authorization": f"Bearer {provider.api_key}",
+            "Authorization": f"Bearer {api_key}",
             "Content-Type": "application/json",
         }
         timeout = aiohttp.ClientTimeout(total=LIST_MODELS_TIMEOUT_SECONDS)
         async with aiohttp.ClientSession(headers=headers, timeout=timeout) as session:
             async with session.get(url) as res:
                 if res.status != 200:
+                    if res.status == 401:
+                        forget_refused(provider)
                     text = await res.text()
                     raise Exception(
                         f"OpenRouter list models failed: {res.status} {text}"
@@ -191,9 +207,9 @@ async def arefresh_provider_models(provider: Provider) -> list[LLMModel]:
     else:
         try:
             if provider_kind == ProviderKind.ANTHROPIC.value:
-                model_ids = await alist_anthropic_models(provider)
+                model_ids = await alist_anthropic_models(provider, api_key)
             else:
-                model_ids = await sync_to_async(list_litellm_models)(provider)
+                model_ids = await sync_to_async(list_litellm_models)(provider, api_key)
         except Exception as e:
             raise Exception(
                 f"Failed to list models for {provider_kind} provider: {e}"
@@ -227,14 +243,14 @@ def strip_routing_prefix(model_id: str, prefix: str) -> str:
     return model_id.removeprefix(f"{prefix}/")
 
 
-async def alist_anthropic_models(provider: Provider) -> list[str]:
+async def alist_anthropic_models(provider: Provider, api_key: str | None) -> list[str]:
     """List every model an Anthropic key can use, following pagination.
 
     litellm's own Anthropic listing reads one page of ``/v1/models`` (20 by
     default) and drops the rest, so it is listed here directly.
     """
     base = (provider.api_base or "https://api.anthropic.com").rstrip("/")
-    headers = {"x-api-key": provider.api_key or "", "anthropic-version": "2023-06-01"}
+    headers = {"x-api-key": api_key or "", "anthropic-version": "2023-06-01"}
     timeout = aiohttp.ClientTimeout(total=LIST_MODELS_TIMEOUT_SECONDS)
     model_ids: list[str] = []
     params = {"limit": "1000"}
@@ -242,6 +258,8 @@ async def alist_anthropic_models(provider: Provider) -> list[str]:
         while True:
             async with session.get(f"{base}/v1/models", params=params) as res:
                 if res.status != 200:
+                    if res.status == 401:
+                        forget_refused(provider)
                     raise Exception(
                         f"Anthropic list models failed: {res.status} {await res.text()}"
                     )
@@ -252,7 +270,7 @@ async def alist_anthropic_models(provider: Provider) -> list[str]:
             params = {"limit": "1000", "after_id": page["last_id"]}
 
 
-def list_litellm_models(provider: Provider) -> list[str]:
+def list_litellm_models(provider: Provider, api_key: str | None) -> list[str]:
     """List a provider's models through litellm's per-provider model info.
 
     Errors from the provider (a bad key, an unreachable endpoint) propagate;
@@ -267,9 +285,10 @@ def list_litellm_models(provider: Provider) -> list[str]:
     try:
         if model_info is None:
             raise NotImplementedError
-        listed = model_info.get_models(
-            api_key=provider.api_key, api_base=provider.api_base
-        )
+        listed = model_info.get_models(api_key=api_key, api_base=provider.api_base)
+    except litellm.exceptions.AuthenticationError:
+        forget_refused(provider)
+        raise
     except NotImplementedError:
         listed = sorted(litellm.models_by_provider.get(prefix, []))
     return [strip_routing_prefix(model_id, prefix) for model_id in listed]
