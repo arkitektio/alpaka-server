@@ -129,7 +129,7 @@ async def update_provider(info: Info, input: UpdateProviderInput) -> types.Provi
     ).aget(id=input.id)
     validate_setting(input.api_key_setting)
 
-    changed = {
+    changed: dict[str, str | None] = {
         field: value
         for field, value in (
             ("name", input.name),

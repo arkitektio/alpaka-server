@@ -1,6 +1,7 @@
 """A provider naming a Lok setting is called with the user's key, never its stored one."""
 
 import types
+from typing import Any, cast
 
 import pytest
 from arkitekt_service import user_settings
@@ -22,11 +23,15 @@ async def test_a_setting_backed_provider_gets_the_users_key(
         return {"openai_api_key": "sk-user"}
 
     monkeypatch.setattr(user_settings, "aresolve", aresolve)
-    provider = types.SimpleNamespace(
-        name="OpenAI", api_key="sk-stored", api_key_setting="openai_api_key"
+    # Stands in for a Provider row: aprovider_key reads only these.
+    provider = cast(
+        Any,
+        types.SimpleNamespace(
+            name="OpenAI", api_key="sk-stored", api_key_setting="openai_api_key"
+        ),
     )
 
-    reset = token_var.set(types.SimpleNamespace(raw="the.users.token"))
+    reset = token_var.set(cast(Any, types.SimpleNamespace(raw="the.users.token")))
     try:
         assert await aprovider_key(provider) == "sk-user"
     finally:
