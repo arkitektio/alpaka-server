@@ -203,8 +203,12 @@ async def test_provider_api_key_is_not_exposed(aexecute: AExecute) -> None:
     from alpaka_server.schema import schema
 
     provider_type = schema.as_str().split("type Provider ")[1].split("}")[0]
-    assert "apiKey" not in provider_type
-    assert "hasApiKey" in provider_type
+    fields = {
+        line.strip().split(":")[0].split("(")[0] for line in provider_type.splitlines()
+    }
+    # apiKeySetting names a Lok setting, not a credential.
+    assert "apiKey" not in fields
+    assert "hasApiKey" in fields
 
     await seed_static_org()
     result = await aexecute("{ providers { hasApiKey additionalConfig } }")
