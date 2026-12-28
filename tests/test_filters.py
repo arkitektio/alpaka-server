@@ -261,6 +261,27 @@ async def test_room_filter_talking_about(aexecute: AExecute) -> None:
 
 @pytest.mark.django_db(transaction=True)
 @pytest.mark.asyncio
+async def test_room_filter_mine(aexecute: AExecute) -> None:
+    """``mine`` tells the rooms the caller opened from those of others."""
+    data = await seed()
+    other = await User.objects.acreate(sub="99", iss="static_issuer", username="other")
+    await (
+        models.Room.objects.for_write()
+        .filter(pk=data["other_room"].pk)
+        .aupdate(creator=other)
+    )
+
+    for mine, title in ((True, "Weather room"), (False, "Cooking room")):
+        result = await aexecute(
+            "query Q($m: Boolean) { rooms(filters: {mine: $m}) { title } }",
+            {"m": mine},
+        )
+        assert result.data, result.errors
+        assert [r["title"] for r in result.data["rooms"]] == [title]
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.asyncio
 async def test_room_reads_back_what_it_talks_about(aexecute: AExecute) -> None:
     """``Room.talkingAbout`` reads the structures ``createRoom``/``talkingAbout`` write and filter on."""
     await seed()

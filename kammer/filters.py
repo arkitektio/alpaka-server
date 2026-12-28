@@ -101,6 +101,13 @@ class RoomFilter(SharingFilterMixin):
             return queryset.none(), Q()
         return queryset, Q(**{f"{prefix}contextual_structures": structure})
 
+    @strawberry_django.filter_field(
+        description="true: only rooms you opened; false: only those others did"
+    )
+    def mine(self, info: Info, value: bool, prefix: str) -> Q:
+        opened = Q(**{f"{prefix}creator": info.context.request.user})
+        return opened if value else ~opened
+
     @strawberry_django.filter_field(description=REQUIRES_DESCRIPTION)
     def requires(self, value: list[DescriptorConstraintInput], prefix: str) -> Q:
         """A port\'s ``requires``, on the stored descriptors."""
