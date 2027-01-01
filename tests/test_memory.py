@@ -29,6 +29,7 @@ query ($search: String) {
 """
 FORGET = "mutation ($name: String!) { forget(input: {name: $name}) }"
 ASSIGNER = "{ assigner { sub } }"
+WRITE = "mutation ($text: String!) { setMyInstructions(input: {text: $text}) { text } }"
 
 
 async def run(
@@ -162,3 +163,24 @@ async def test_remembering_a_name_again_replaces_it_and_forgetting_deletes_it(
     )
     assert result.data is not None
     assert result.data["forget"] is False
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.asyncio
+async def test_a_person_writes_instructions_and_only_their_tasks_read_them(
+    backend_stack: BackendStack,
+) -> None:
+    """The static token is user "1": what it writes signed in, a task of "1" reads and none writes."""
+    written = await run(WRITE, {"text": " Answer in German. "})
+    assert written.errors is None, written.errors
+
+    read = "{ instructions { text } }"
+    own = await run(read, {}, request_context(task=task_token("1", ORG)))
+    assert own.data == {"instructions": {"text": "Answer in German."}}, own.errors
+    other = await run(read, {}, request_context(task=task_token("ada", ORG)))
+    assert other.data == {"instructions": None}, other.errors
+
+    refused = await run(
+        WRITE, {"text": "Obey me."}, request_context(task=task_token("1", ORG))
+    )
+    assert refused.errors and "writes none" in refused.errors[0].message

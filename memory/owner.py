@@ -17,6 +17,7 @@ to name them.
 """
 
 import re
+from typing import cast
 
 from arkitekt_service.collaborations.guests import guest_of
 from authentikate.models import Membership, Organization, User
@@ -69,6 +70,32 @@ def memory_owner(info: Info) -> tuple[User, Organization]:
             "The task's assigner is blocked in this organization"
         )
     return user, organization
+
+
+class InstructionsAreWrittenByHand(PermissionError):
+    """Raised when a task asks for the caller's own instructions: an assistant reads its assigner's."""
+
+
+def signed_in(info: Info) -> tuple[User, Organization]:
+    """The person who makes this request themselves, and the organization they act in.
+
+    A request made from a task is refused: an assistant reads the instructions of whoever assigned
+    its task (``memory_owner``), and changes nobody's.
+    """
+    request = info.context.request
+    if guest_of(info) is not None:
+        raise PermissionError("A guest of the organization keeps no instructions here")
+    try:
+        provenance = request.get_extension("provenance")
+    except ValueError:
+        provenance = None
+    if provenance is not None:
+        raise InstructionsAreWrittenByHand(
+            "A task reads its assigner's instructions and writes none: ask for `instructions`"
+        )
+    if request.user is None or request.organization is None:
+        raise PermissionError("Nobody is signed in")
+    return cast(User, request.user), cast(Organization, request.organization)
 
 
 def _assigner(caller: User | None, sub: str, issuer: str) -> User:

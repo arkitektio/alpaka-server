@@ -26,3 +26,12 @@ class ForgetInput:
     """The memory to delete, by its name."""
 
     name: str
+
+
+@strawberry.input(description="Your standing instructions")
+class InstructionsInput:
+    """The whole text: it replaces what was there."""
+
+    text: str = strawberry.field(
+        description="What every assistant that answers you should follow, as Markdown; empty for none"
+    )

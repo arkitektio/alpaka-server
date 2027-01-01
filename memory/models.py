@@ -64,3 +64,40 @@ class Memory(EmbeddedDescriptionMixin, models.Model):
 
     def __str__(self) -> str:
         return self.name
+
+
+class Instructions(models.Model):
+    """What a person wants every assistant that answers them to follow, in one organization.
+
+    The counterpart of a ``Memory``: written by the person, not by an assistant. An assistant reads
+    them for the assigner of its task, and never writes them.
+    """
+
+    organization = models.ForeignKey(
+        Organization,
+        on_delete=models.CASCADE,
+        help_text="The organization the instructions hold in",
+    )
+    user = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name="instructions",
+        help_text="Who wrote them, and whose assistants follow them",
+    )
+    text = models.TextField(blank=True, help_text="The instructions, as Markdown")
+    updated_at = models.DateTimeField(auto_now=True)
+
+    objects: ClassVar[OrganizationScopedManager] = OrganizationScopedManager()  # pyright: ignore[reportIncompatibleVariableOverride] -- fenced on purpose
+    all_objects = models.Manager()
+
+    class Meta:
+        base_manager_name = "all_objects"
+        default_manager_name = "all_objects"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["organization", "user"], name="instructions_unique_person"
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"Instructions of {self.user}"

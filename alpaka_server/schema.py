@@ -196,6 +196,14 @@ class Query:
         resolver=memory_queries.whom,
         description="Who assigned the task this request is made for: whose memories it reaches",
     )
+    instructions = field(
+        resolver=memory_queries.instructions,
+        description="The standing instructions of the person who assigned the task this request is made for, if they wrote any. Needs the task's provenance token",
+    )
+    my_instructions = field(
+        resolver=memory_queries.my_instructions,
+        description="Your own standing instructions, if you wrote any. Refused in a task",
+    )
 
 
 @strawberry.type(description="The root mutation type")
@@ -360,6 +368,10 @@ class Mutation:
     forget = mutation(
         resolver=memory_mutations.forget,
         description="Forget one of the assigner's memories by name; whether there was one",
+    )
+    set_my_instructions = mutation(
+        resolver=memory_mutations.set_my_instructions,
+        description="Replace your own standing instructions, which every assistant that answers you reads. Refused in a task",
     )
 
 

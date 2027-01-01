@@ -41,3 +41,15 @@ class Memory:
     @strawberry_django.field(description="What the memory is about")
     def kind(self) -> MemoryKind:
         return MemoryKind(self.kind)
+
+
+@strawberry_django.type(
+    models.Instructions,
+    description="What a person wants every assistant that answers them to follow, in their own words",
+)
+class Instructions:
+    """Standing instructions: written by the person, read by assistants in tasks they assigned."""
+
+    id: strawberry.ID
+    text: str
+    updated_at: datetime.datetime

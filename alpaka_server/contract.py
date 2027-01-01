@@ -33,11 +33,11 @@ from alpaka_server.configuration import Settings
 SCOPES = [
     Scope(
         key="alpaka_read",
-        description="See your chat rooms, messages, vector collections, memories and the models your organization can use.",
+        description="See your chat rooms, messages, vector collections, memories, instructions and the models your organization can use.",
     ),
     Scope(
         key="alpaka_write",
-        description="Create and delete chat rooms and vector collections, add documents to collections, and manage memories and your default models.",
+        description="Create and delete chat rooms and vector collections, add documents to collections, and manage memories, your instructions and your default models.",
     ),
     Scope(
         key="alpaka_chat",
